@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>wacli Web</title>
+    <link rel="stylesheet" href="style.css">
+    <link href="https://fonts.googleapis.com/css2?family=Segoe+UI:wght@400;500;600&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+</head>
+<body class="dark">
+    <div class="app-container">
+        <!-- Left Sidebar (Chats) -->
+        <aside class="sidebar">
+            <header class="sidebar-header">
+                <div class="user-avatar"><i class="fas fa-user-circle"></i></div>
+                <div class="header-actions">
+                    <button title="Communities"><i class="fas fa-users"></i></button>
+                    <button title="Status"><i class="fas fa-circle-notch"></i></button>
+                    <button title="New Chat"><i class="fas fa-message"></i></button>
+                    <button title="Menu"><i class="fas fa-ellipsis-v"></i></button>
+                </div>
+            </header>
+            
+            <div class="search-bar-container">
+                <div class="search-bar">
+                    <button class="search-icon"><i class="fas fa-search"></i></button>
+                    <input type="text" id="searchInput" placeholder="Search or start new chat">
+                </div>
+            </div>
+
+            <div class="chat-list" id="chatList">
+                <div class="loading-spinner"><i class="fas fa-spinner fa-spin"></i> Loading chats...</div>
+            </div>
+        </aside>
+
+        <!-- Right Main Pane (Chat View) -->
+        <main class="chat-view" id="chatView">
+            <div class="empty-state" id="emptyState">
+                <div class="empty-state-content">
+                    <img src="https://whatsapp.com/favicon.ico" alt="WhatsApp" class="empty-logo">
+                    <h1>wacli Web</h1>
+                    <p>Send and receive messages without keeping your phone online.<br>Select a chat from the sidebar to start.</p>
+                </div>
+            </div>
+
+            <div class="active-chat" id="activeChat" style="display: none;">
+                <header class="chat-header">
+                    <div class="chat-avatar" id="currentChatAvatar"><i class="fas fa-user"></i></div>
+                    <div class="chat-info">
+                        <h2 id="currentChatName">Chat Name</h2>
+                        <span id="currentChatStatus">JID: <span id="currentChatJID"></span></span>
+                    </div>
+                    <div class="header-actions">
+                        <button title="Search"><i class="fas fa-search"></i></button>
+                        <button title="Menu"><i class="fas fa-ellipsis-v"></i></button>
+                    </div>
+                </header>
+
+                <div class="message-area" id="messageArea">
+                    <div class="loading-spinner" id="messageLoading" style="display: none;"><i class="fas fa-spinner fa-spin"></i> Loading messages...</div>
+                    <div class="message-list" id="messageList">
+                        <!-- Messages render here -->
+                    </div>
+                </div>
+
+                <footer class="chat-footer">
+                    <button class="icon-btn"><i class="far fa-smile"></i></button>
+                    <button class="icon-btn"><i class="fas fa-paperclip"></i></button>
+                    <div class="input-container">
+                        <input type="text" id="messageInput" placeholder="Type a message">
+                    </div>
+                    <button class="icon-btn"><i class="fas fa-microphone"></i></button>
+                </footer>
+            </div>
+        </main>
+    </div>
+    <script src="app.js"></script>
+</body>
+</html>

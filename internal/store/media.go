@@ -22,7 +22,7 @@ func (d *DB) GetMediaDownloadInfo(chatJID, msgID string) (MediaDownloadInfo, err
 		       COALESCE(m.downloaded_at,0)
 		FROM messages m
 		LEFT JOIN chats c ON c.jid = m.chat_jid
-		WHERE m.chat_jid = ? AND m.msg_id = ?
+		WHERE m.chat_jid = $1 AND m.msg_id = $2
 	`, chatJID, msgID)
 
 	var info MediaDownloadInfo
@@ -55,8 +55,8 @@ func (d *DB) GetMediaDownloadInfo(chatJID, msgID string) (MediaDownloadInfo, err
 func (d *DB) MarkMediaDownloaded(chatJID, msgID, localPath string, downloadedAt time.Time) error {
 	_, err := d.sql.Exec(`
 		UPDATE messages
-		SET local_path = ?, downloaded_at = ?
-		WHERE chat_jid = ? AND msg_id = ?
+		SET local_path = $1, downloaded_at = $2
+		WHERE chat_jid = $3 AND msg_id = $4
 	`, localPath, unix(downloadedAt), chatJID, msgID)
 	return err
 }

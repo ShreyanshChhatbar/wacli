@@ -12,11 +12,11 @@ func (d *DB) UpsertChat(jid, kind, name string, lastTS time.Time) error {
 	}
 	_, err := d.sql.Exec(`
 		INSERT INTO chats(jid, kind, name, last_message_ts)
-		VALUES(?, ?, ?, ?)
+		VALUES($1, $2, $3, $4)
 		ON CONFLICT(jid) DO UPDATE SET
-			kind=excluded.kind,
-			name=CASE WHEN excluded.name IS NOT NULL AND excluded.name != '' THEN excluded.name ELSE chats.name END,
-			last_message_ts=CASE WHEN excluded.last_message_ts > COALESCE(chats.last_message_ts, 0) THEN excluded.last_message_ts ELSE chats.last_message_ts END
+			kind=EXCLUDED.kind,
+			name=CASE WHEN EXCLUDED.name IS NOT NULL AND EXCLUDED.name != '' THEN EXCLUDED.name ELSE chats.name END,
+			last_message_ts=CASE WHEN EXCLUDED.last_message_ts > COALESCE(chats.last_message_ts, 0) THEN EXCLUDED.last_message_ts ELSE chats.last_message_ts END
 	`, jid, kind, name, unix(lastTS))
 	return err
 }
@@ -27,12 +27,13 @@ func (d *DB) ListChats(query string, limit int) ([]Chat, error) {
 	}
 	q := `SELECT jid, kind, COALESCE(name,''), COALESCE(last_message_ts,0) FROM chats WHERE 1=1`
 	var args []interface{}
+	argIdx := 1
 	if strings.TrimSpace(query) != "" {
-		q += ` AND (LOWER(name) LIKE LOWER(?) OR LOWER(jid) LIKE LOWER(?))`
-		needle := "%" + query + "%"
-		args = append(args, needle, needle)
+		q += fmt.Sprintf(` AND (name ILIKE $%d OR jid ILIKE $%d)`, argIdx, argIdx)
+		args = append(args, "%"+query+"%")
+		argIdx++
 	}
-	q += ` ORDER BY last_message_ts DESC LIMIT ?`
+	q += fmt.Sprintf(` ORDER BY last_message_ts DESC LIMIT $%d`, argIdx)
 	args = append(args, limit)
 
 	rows, err := d.sql.Query(q, args...)
@@ -55,7 +56,7 @@ func (d *DB) ListChats(query string, limit int) ([]Chat, error) {
 }
 
 func (d *DB) GetChat(jid string) (Chat, error) {
-	row := d.sql.QueryRow(`SELECT jid, kind, COALESCE(name,''), COALESCE(last_message_ts,0) FROM chats WHERE jid = ?`, jid)
+	row := d.sql.QueryRow(`SELECT jid, kind, COALESCE(name,''), COALESCE(last_message_ts,0) FROM chats WHERE jid = $1`, jid)
 	var c Chat
 	var ts int64
 	if err := row.Scan(&c.JID, &c.Kind, &c.Name, &ts); err != nil {
@@ -72,6 +73,7 @@ func (d *DB) SearchContacts(query string, limit int) ([]Contact, error) {
 	if limit <= 0 {
 		limit = 50
 	}
+	needle := "%" + query + "%"
 	q := `
 		SELECT c.jid,
 		       COALESCE(c.phone,''),
@@ -80,11 +82,10 @@ func (d *DB) SearchContacts(query string, limit int) ([]Contact, error) {
 		       c.updated_at
 		FROM contacts c
 		LEFT JOIN contact_aliases a ON a.jid = c.jid
-		WHERE LOWER(COALESCE(a.alias,'')) LIKE LOWER(?) OR LOWER(COALESCE(c.full_name,'')) LIKE LOWER(?) OR LOWER(COALESCE(c.push_name,'')) LIKE LOWER(?) OR LOWER(COALESCE(c.phone,'')) LIKE LOWER(?) OR LOWER(c.jid) LIKE LOWER(?)
+		WHERE COALESCE(a.alias,'') ILIKE $1 OR COALESCE(c.full_name,'') ILIKE $1 OR COALESCE(c.push_name,'') ILIKE $1 OR COALESCE(c.phone,'') ILIKE $1 OR c.jid ILIKE $1
 		ORDER BY COALESCE(NULLIF(a.alias,''), NULLIF(c.full_name,''), NULLIF(c.push_name,''), c.jid)
-		LIMIT ?`
-	needle := "%" + query + "%"
-	rows, err := d.sql.Query(q, needle, needle, needle, needle, needle, limit)
+		LIMIT $2`
+	rows, err := d.sql.Query(q, needle, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -112,7 +113,7 @@ func (d *DB) GetContact(jid string) (Contact, error) {
 		       c.updated_at
 		FROM contacts c
 		LEFT JOIN contact_aliases a ON a.jid = c.jid
-		WHERE c.jid = ?
+		WHERE c.jid = $1
 	`, jid)
 	var c Contact
 	var updated int64
@@ -126,7 +127,7 @@ func (d *DB) GetContact(jid string) (Contact, error) {
 }
 
 func (d *DB) ListTags(jid string) ([]string, error) {
-	rows, err := d.sql.Query(`SELECT tag FROM contact_tags WHERE jid = ? ORDER BY tag`, jid)
+	rows, err := d.sql.Query(`SELECT tag FROM contact_tags WHERE jid = $1 ORDER BY tag`, jid)
 	if err != nil {
 		return nil, err
 	}
@@ -147,14 +148,14 @@ func (d *DB) UpsertContact(jid, phone, pushName, fullName, firstName, businessNa
 	now := time.Now().UTC().Unix()
 	_, err := d.sql.Exec(`
 		INSERT INTO contacts(jid, phone, push_name, full_name, first_name, business_name, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		ON CONFLICT(jid) DO UPDATE SET
-			phone=COALESCE(NULLIF(excluded.phone,''), contacts.phone),
-			push_name=COALESCE(NULLIF(excluded.push_name,''), contacts.push_name),
-			full_name=COALESCE(NULLIF(excluded.full_name,''), contacts.full_name),
-			first_name=COALESCE(NULLIF(excluded.first_name,''), contacts.first_name),
-			business_name=COALESCE(NULLIF(excluded.business_name,''), contacts.business_name),
-			updated_at=excluded.updated_at
+			phone=COALESCE(NULLIF(EXCLUDED.phone,''), contacts.phone),
+			push_name=COALESCE(NULLIF(EXCLUDED.push_name,''), contacts.push_name),
+			full_name=COALESCE(NULLIF(EXCLUDED.full_name,''), contacts.full_name),
+			first_name=COALESCE(NULLIF(EXCLUDED.first_name,''), contacts.first_name),
+			business_name=COALESCE(NULLIF(EXCLUDED.business_name,''), contacts.business_name),
+			updated_at=EXCLUDED.updated_at
 	`, jid, phone, pushName, fullName, firstName, businessName, now)
 	return err
 }
@@ -163,12 +164,12 @@ func (d *DB) UpsertGroup(jid, name, ownerJID string, created time.Time) error {
 	now := time.Now().UTC().Unix()
 	_, err := d.sql.Exec(`
 		INSERT INTO groups(jid, name, owner_jid, created_ts, updated_at)
-		VALUES (?, ?, ?, ?, ?)
+		VALUES ($1, $2, $3, $4, $5)
 		ON CONFLICT(jid) DO UPDATE SET
-			name=COALESCE(NULLIF(excluded.name,''), groups.name),
-			owner_jid=COALESCE(NULLIF(excluded.owner_jid,''), groups.owner_jid),
-			created_ts=COALESCE(NULLIF(excluded.created_ts,0), groups.created_ts),
-			updated_at=excluded.updated_at
+			name=COALESCE(NULLIF(EXCLUDED.name,''), groups.name),
+			owner_jid=COALESCE(NULLIF(EXCLUDED.owner_jid,''), groups.owner_jid),
+			created_ts=COALESCE(NULLIF(EXCLUDED.created_ts,0), groups.created_ts),
+			updated_at=EXCLUDED.updated_at
 	`, jid, name, ownerJID, unix(created), now)
 	return err
 }
@@ -184,10 +185,10 @@ func (d *DB) ReplaceGroupParticipants(groupJID string, participants []GroupParti
 		}
 	}()
 
-	if _, err = tx.Exec(`DELETE FROM group_participants WHERE group_jid = ?`, groupJID); err != nil {
+	if _, err = tx.Exec(`DELETE FROM group_participants WHERE group_jid = $1`, groupJID); err != nil {
 		return err
 	}
-	stmt, err := tx.Prepare(`INSERT INTO group_participants(group_jid, user_jid, role, updated_at) VALUES(?, ?, ?, ?)`)
+	stmt, err := tx.Prepare(`INSERT INTO group_participants(group_jid, user_jid, role, updated_at) VALUES($1, $2, $3, $4)`)
 	if err != nil {
 		return err
 	}
@@ -212,12 +213,14 @@ func (d *DB) ListGroups(query string, limit int) ([]Group, error) {
 	}
 	q := `SELECT jid, COALESCE(name,''), COALESCE(owner_jid,''), COALESCE(created_ts,0), updated_at FROM groups WHERE 1=1`
 	var args []interface{}
+	argIdx := 1
 	if strings.TrimSpace(query) != "" {
 		needle := "%" + query + "%"
-		q += ` AND (LOWER(name) LIKE LOWER(?) OR LOWER(jid) LIKE LOWER(?))`
-		args = append(args, needle, needle)
+		q += fmt.Sprintf(` AND (name ILIKE $%d OR jid ILIKE $%d)`, argIdx, argIdx)
+		args = append(args, needle)
+		argIdx++
 	}
-	q += ` ORDER BY COALESCE(created_ts,0) DESC LIMIT ?`
+	q += fmt.Sprintf(` ORDER BY COALESCE(created_ts,0) DESC LIMIT $%d`, argIdx)
 	args = append(args, limit)
 
 	rows, err := d.sql.Query(q, args...)
@@ -248,14 +251,14 @@ func (d *DB) SetAlias(jid, alias string) error {
 	now := time.Now().UTC().Unix()
 	_, err := d.sql.Exec(`
 		INSERT INTO contact_aliases(jid, alias, notes, updated_at)
-		VALUES (?, ?, NULL, ?)
-		ON CONFLICT(jid) DO UPDATE SET alias=excluded.alias, updated_at=excluded.updated_at
+		VALUES ($1, $2, NULL, $3)
+		ON CONFLICT(jid) DO UPDATE SET alias=EXCLUDED.alias, updated_at=EXCLUDED.updated_at
 	`, jid, alias, now)
 	return err
 }
 
 func (d *DB) RemoveAlias(jid string) error {
-	_, err := d.sql.Exec(`DELETE FROM contact_aliases WHERE jid = ?`, jid)
+	_, err := d.sql.Exec(`DELETE FROM contact_aliases WHERE jid = $1`, jid)
 	return err
 }
 
@@ -266,13 +269,13 @@ func (d *DB) AddTag(jid, tag string) error {
 	}
 	now := time.Now().UTC().Unix()
 	_, err := d.sql.Exec(`
-		INSERT INTO contact_tags(jid, tag, updated_at) VALUES(?, ?, ?)
-		ON CONFLICT(jid, tag) DO UPDATE SET updated_at=excluded.updated_at
+		INSERT INTO contact_tags(jid, tag, updated_at) VALUES($1, $2, $3)
+		ON CONFLICT(jid, tag) DO UPDATE SET updated_at=EXCLUDED.updated_at
 	`, jid, tag, now)
 	return err
 }
 
 func (d *DB) RemoveTag(jid, tag string) error {
-	_, err := d.sql.Exec(`DELETE FROM contact_tags WHERE jid = ? AND tag = ?`, jid, tag)
+	_, err := d.sql.Exec(`DELETE FROM contact_tags WHERE jid = $1 AND tag = $2`, jid, tag)
 	return err
 }

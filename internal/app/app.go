@@ -49,6 +49,7 @@ type WAClient interface {
 
 type Options struct {
 	StoreDir      string
+	DBURL         string // PostgreSQL DSN
 	Version       string
 	JSON          bool
 	AllowUnauthed bool
@@ -67,10 +68,11 @@ func New(opts Options) (*App, error) {
 	if err := os.MkdirAll(opts.StoreDir, 0700); err != nil {
 		return nil, fmt.Errorf("create store dir: %w", err)
 	}
+	if opts.DBURL == "" {
+		return nil, fmt.Errorf("db URL is required; set WACLI_DB_URL or use --db-url")
+	}
 
-	indexPath := filepath.Join(opts.StoreDir, "wacli.db")
-
-	db, err := store.Open(indexPath)
+	db, err := store.Open(opts.DBURL)
 	if err != nil {
 		return nil, err
 	}

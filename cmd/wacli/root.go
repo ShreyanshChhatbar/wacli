@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -19,6 +20,7 @@ var version = "0.5.0"
 
 type rootFlags struct {
 	storeDir string
+	dbURL    string
 	asJSON   bool
 	timeout  time.Duration
 }
@@ -35,9 +37,12 @@ func execute(args []string) error {
 	rootCmd.SetVersionTemplate("wacli {{.Version}}\n")
 
 	rootCmd.PersistentFlags().StringVar(&flags.storeDir, "store", "", "store directory (default: ~/.wacli)")
+	rootCmd.PersistentFlags().StringVar(&flags.dbURL, "db-url", "", "PostgreSQL DSN (default: $WACLI_DB_URL)")
 	rootCmd.PersistentFlags().BoolVar(&flags.asJSON, "json", false, "output JSON instead of human-readable text")
 	rootCmd.PersistentFlags().DurationVar(&flags.timeout, "timeout", 5*time.Minute, "command timeout (non-sync commands)")
 
+	// fmt.Printf("%+v\n", rootCmd)
+	// os.Exit(0)
 	rootCmd.AddCommand(newVersionCmd())
 	rootCmd.AddCommand(newDoctorCmd(&flags))
 	rootCmd.AddCommand(newAuthCmd(&flags))
@@ -58,6 +63,13 @@ func execute(args []string) error {
 	return nil
 }
 
+func resolveDBURL(flags *rootFlags) string {
+	if strings.TrimSpace(flags.dbURL) != "" {
+		return flags.dbURL
+	}
+	return strings.TrimSpace(os.Getenv("WACLI_DB_URL"))
+}
+
 func newApp(ctx context.Context, flags *rootFlags, needLock bool, allowUnauthed bool) (*app.App, *lock.Lock, error) {
 	storeDir := flags.storeDir
 	if storeDir == "" {
@@ -76,6 +88,7 @@ func newApp(ctx context.Context, flags *rootFlags, needLock bool, allowUnauthed 
 
 	a, err := app.New(app.Options{
 		StoreDir:      storeDir,
+		DBURL:         resolveDBURL(flags),
 		Version:       version,
 		JSON:          flags.asJSON,
 		AllowUnauthed: allowUnauthed,

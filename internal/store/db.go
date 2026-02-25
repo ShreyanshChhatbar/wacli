@@ -5,9 +5,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
-	_ "github.com/mattn/go-sqlite3"
+	_ "github.com/lib/pq"
 )
 
 type DB struct {
@@ -16,25 +15,38 @@ type DB struct {
 	ftsEnabled bool
 }
 
-func Open(path string) (*DB, error) {
-	if strings.TrimSpace(path) == "" {
-		return nil, fmt.Errorf("db path is required")
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-		return nil, fmt.Errorf("create db directory: %w", err)
+// Open connects to a PostgreSQL database using the given DSN.
+// Example DSN: postgres://user:pass@host/dbname?sslmode=require
+func Open(dsn string) (*DB, error) {
+	if dsn == "" {
+		return nil, fmt.Errorf("db DSN is required")
 	}
 
-	db, err := sql.Open("sqlite3", fmt.Sprintf("file:%s?_foreign_keys=on&_busy_timeout=5000", path))
+	db, err := sql.Open("postgres", dsn)
 	if err != nil {
-		return nil, fmt.Errorf("open sqlite: %w", err)
+		return nil, fmt.Errorf("open postgres: %w", err)
+	}
+	if err := db.Ping(); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("connect to postgres: %w", err)
 	}
 
-	s := &DB{path: path, sql: db}
+	s := &DB{sql: db}
 	if err := s.init(); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
 	return s, nil
+}
+
+// OpenFile opens a file-based SQLite DB (kept only so internal/app can open
+// the whatsmeow session.db separately — this function is NOT used for the app DB).
+// Deprecated: use Open(dsn) for the app database.
+func OpenFile(path string) (*sql.DB, error) {
+	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+		return nil, fmt.Errorf("create db directory: %w", err)
+	}
+	return nil, fmt.Errorf("file-based DB not supported; use PostgreSQL DSN via WACLI_DB_URL")
 }
 
 func (d *DB) Close() error {
@@ -45,11 +57,18 @@ func (d *DB) Close() error {
 }
 
 func (d *DB) init() error {
-	// Pragmas: keep consistent for writers/readers.
-	_, _ = d.sql.Exec("PRAGMA journal_mode=WAL;")
-	_, _ = d.sql.Exec("PRAGMA synchronous=NORMAL;")
-	_, _ = d.sql.Exec("PRAGMA temp_store=MEMORY;")
-	_, _ = d.sql.Exec("PRAGMA foreign_keys=ON;")
+	if err := d.ensureSchema(); err != nil {
+		return err
+	}
+	return d.detectFTS()
+}
 
-	return d.ensureSchema()
+// detectFTS checks if the search_vector column exists, meaning FTS is enabled.
+func (d *DB) detectFTS() error {
+	has, err := d.tableHasColumn("messages", "search_vector")
+	if err != nil {
+		return err
+	}
+	d.ftsEnabled = has
+	return nil
 }

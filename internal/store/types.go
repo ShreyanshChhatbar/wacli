@@ -90,13 +90,6 @@ func fromUnix(sec int64) time.Time {
 	return time.Unix(sec, 0).UTC()
 }
 
-func boolToInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
-}
-
 func nullIfEmpty(s string) interface{} {
 	s = strings.TrimSpace(s)
 	if s == "" {

@@ -1,0 +1,2 @@
+Starting wacli Web UI on http://localhost:8080
+listen tcp :8080: bind: address already in use

@@ -4,6 +4,7 @@ import (
 	"os"
 	"strings"
 
+	_ "github.com/mattn/go-sqlite3" // keep sqlite3 driver for whatsmeow session.db
 	"go.mau.fi/whatsmeow/proto/waCompanionReg"
 	"go.mau.fi/whatsmeow/store"
 	"google.golang.org/protobuf/proto"
